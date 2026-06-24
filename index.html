@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OCR Image to Searchable PDF</title>
+    <!-- Tesseract.js for OCR -->
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <!-- jsPDF for PDF generation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        body {
+            font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+            background: #f0f2f5;
+            padding: 2rem;
+            color: #1a1a1a;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        h1 {
+            font-size: 2rem;
+            font-weight: 600;
+            margin-bottom: 0.25rem;
+        }
+        .subtitle {
+            color: #555;
+            margin-bottom: 2rem;
+        }
+        .card {
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+            padding: 2rem;
+            margin-bottom: 2rem;
+        }
+        .drop-zone {
+            border: 2px dashed #bbb;
+            border-radius: 12px;
+            padding: 3rem 2rem;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            background: #fafafa;
+        }
+        .drop-zone:hover,
+        .drop-zone.dragover {
+            border-color: #2563eb;
+            background: #eff6ff;
+        }
+        .drop-zone input[type="file"] {
+            display: none;
+        }
+        .drop-zone .icon {
+            font-size: 3rem;
+            margin-bottom: 0.5rem;
+        }
+        .drop-zone p {
+            color: #555;
+        }
+        .drop-zone .highlight {
+            color: #2563eb;
+            font-weight: 500;
+        }
+        .status-bar {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            margin-top: 1.5rem;
+            padding: 0.75rem 1rem;
+            background: #f8fafc;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+        }
+        .status-bar .progress {
+            flex: 1;
+            height: 6px;
+            background: #e2e8f0;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        .status-bar .progress .bar {
+            height: 100%;
+            background: #2563eb;
+            width: 0%;
+            transition: width 0.3s;
+        }
+        .status-bar .status-text {
+            font-size: 0.9rem;
+            color: #333;
+            min-width: 140px;
+        }
+        .status-bar .count {
+            font-size: 0.9rem;
+            color: #555;
+        }
+        .btn {
+            background: #2563eb;
+            color: white;
+            border: none;
+            padding: 0.6rem 1.5rem;
+            border-radius: 8px;
+            font-weight: 500;
+            font-size: 0.95rem;
+            cursor: pointer;
+            transition: background 0.2s;
+            white-space: nowrap;
+        }
+        .btn:hover {
+            background: #1d4ed8;
+        }
+        .btn:disabled {
+            background: #94a3b8;
+            cursor: not-allowed;
+        }
+        .btn-secondary {
+            background: #e2e8f0;
+            color: #1a1a1a;
+        }
+        .btn-secondary:hover {
+            background: #cbd5e1;
+        }
+        .gallery {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+            gap: 1rem;
+            margin-top: 1.5rem;
+            max-height: 500px;
+            overflow-y: auto;
+            padding: 0.25rem;
+        }
+        .gallery .thumb {
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            overflow: hidden;
+            background: white;
+            position: relative;
+        }
+        .gallery .thumb img {
+            width: 100%;
+            height: 140px;
+            object-fit: cover;
+            display: block;
+        }
+        .gallery .thumb .label {
+            padding: 0.4rem 0.6rem;
+            font-size: 0.75rem;
+            background: #f8fafc;
+            border-top: 1px solid #e2e8f0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .gallery .thumb .label .page-num {
+            background: #2563eb;
+            color: white;
+            padding: 0.1rem 0.5rem;
+            border-radius: 12px;
+            font-size: 0.65rem;
+            font-weight: 600;
+        }
+        .gallery .thumb .label .status-badge {
+            font-size: 0.65rem;
+            color: #555;
+        }
+        .controls {
+            display: flex;
+            gap: 1rem;
+            flex-wrap: wrap;
+            align-items: center;
+            margin-top: 1.5rem;
+        }
+        .controls .spacer {
+            flex: 1;
+        }
+        .log-area {
+            background: #1e1e1e;
+            color: #d4d4d4;
+            font-family: 'JetBrains Mono', 'Fira Code', monospace;
+            font-size: 0.8rem;
+            padding: 1rem;
+            border-radius: 8px;
+            max-height: 200px;
+            overflow-y: auto;
+            margin-top: 1rem;
+            line-height: 1.5;
+        }
+        .log-area .log-entry {
+            opacity: 0.9;
+        }
+        .log-area .log-entry.error {
+            color: #f87171;
+        }
+        .log-area .log-entry.success {
+            color: #6ee7b7;
+        }
+        .log-area .log-entry.info {
+            color: #93c5fd;
+        }
+        .pdf-preview {
+            margin-top: 1.5rem;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 1rem;
+            background: #fafafa;
+            display: none;
+        }
+        .pdf-preview.show {
+            display: block;
+        }
+        .pdf-preview .pdf-actions {
+            display: flex;
+            gap: 1rem;
+            align-items: center;
+        }
+        @media (max-width: 640px) {
+            body { padding: 1rem; }
+            .card { padding: 1rem; }
+            .controls { flex-direction: column; align-items: stretch; }
+            .controls .spacer { display: none; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📄 OCR → Searchable PDF</h1>
+        <p class="subtitle">Upload screenshots of your textbook, extract text, and export as a searchable PDF.</p>
+
+        <div class="card">
+            <div class="drop-zone" id="dropZone">
+                <div class="icon">🖼️</div>
+                <p><span class="highlight">Click to upload</span> or drag &amp; drop your images</p>
+                <p style="font-size:0.85rem; margin-top:0.5rem; color:#888;">Supports: JPG, PNG, WebP, BMP • 100+ images</p>
+                <input type="file" id="fileInput" accept="image/*" multiple />
+            </div>
+
+            <div class="status-bar">
+                <span class="status-text" id="statusText">Ready</span>
+                <div class="progress"><div class="bar" id="progressBar"></div></div>
+                <span class="count" id="countText">0 images</span>
+            </div>
+
+            <div class="controls">
+                <button class="btn" id="processBtn" disabled>🔍 Start OCR &amp; Build PDF</button>
+                <button class="btn btn-secondary" id="clearBtn">🗑️ Clear All</button>
+                <span class="spacer"></span>
+                <button class="btn" id="downloadBtn" disabled style="background:#16a34a;">⬇️ Download PDF</button>
+            </div>
+
+            <div id="gallery" class="gallery"></div>
+
+            <div id="pdfPreview" class="pdf-preview">
+                <div class="pdf-actions">
+                    <span style="font-weight:500;">✅ PDF ready</span>
+                    <span style="font-size:0.85rem; color:#555;" id="pdfStats">0 pages, 0 chars</span>
+                </div>
+            </div>
+
+            <div class="log-area" id="logArea">
+                <div class="log-entry info">📋 Log will appear here...</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            'use strict';
+
+            // ---------- DOM refs ----------
+            const dropZone = document.getElementById('dropZone');
+            const fileInput = document.getElementById('fileInput');
+            const gallery = document.getElementById('gallery');
+            const statusText = document.getElementById('statusText');
+            const progressBar = document.getElementById('progressBar');
+            const countText = document.getElementById('countText');
+            const processBtn = document.getElementById('processBtn');
+            const clearBtn = document.getElementById('clearBtn');
+            const downloadBtn = document.getElementById('downloadBtn');
+            const logArea = document.getElementById('logArea');
+            const pdfPreview = document.getElementById('pdfPreview');
+            const pdfStats = document.getElementById('pdfStats');
+
+            // ---------- State ----------
+            let imageFiles = [];            // Array of { file, dataURL, pageNum, text, processed }
+            let pdfBlob = null;
+            let isProcessing = false;
+
+            // ---------- Logging ----------
+            function log(message, type = 'info') {
+                const entry = document.createElement('div');
+                entry.className = `log-entry ${type}`;
+                const timestamp = new Date().toLocaleTimeString();
+                entry.textContent = `[${timestamp}] ${message}`;
+                logArea.appendChild(entry);
+                logArea.scrollTop = logArea.scrollHeight;
+            }
+
+            // ---------- UI updates ----------
+            function updateStatus(text, progress = null) {
+                statusText.textContent = text;
+                if (progress !== null) {
+                    progressBar.style.width = Math.min(100, progress) + '%';
+                }
+            }
+
+            function updateCount() {
+                countText.textContent = `${imageFiles.length} images`;
+                processBtn.disabled = imageFiles.length === 0 || isProcessing;
+            }
+
+            function renderGallery() {
+                gallery.innerHTML = '';
+                imageFiles.forEach((item, idx) => {
+                    const div = document.createElement('div');
+                    div.className = 'thumb';
+                    const img = document.createElement('img');
+                    img.src = item.dataURL;
+                    img.alt = `Page ${idx+1}`;
+                    const label = document.createElement('div');
+                    label.className = 'label';
+                    const pageSpan = document.createElement('span');
+                    pageSpan.className = 'page-num';
+                    pageSpan.textContent = item.pageNum ? `p${item.pageNum}` : `#${idx+1}`;
+                    const badge = document.createElement('span');
+                    badge.className = 'status-badge';
+                    badge.textContent = item.processed ? '✅ OCR' : '⏳ pending';
+                    label.appendChild(pageSpan);
+                    label.appendChild(badge);
+                    div.appendChild(img);
+                    div.appendChild(label);
+                    gallery.appendChild(div);
+                });
+                updateCount();
+            }
+
+            // ---------- File handling ----------
+            function handleFiles(files) {
+                const validTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/bmp', 'image/gif'];
+                const allowed = Array.from(files).filter(f => validTypes.includes(f.type) || f.name.match(/\.(jpg|jpeg|png|webp|bmp|gif)$/i));
+                if (allowed.length === 0) {
+                    log('No valid image files found.', 'error');
+                    return;
+                }
+                log(`Adding ${allowed.length} image(s)...`, 'info');
+                let loaded = 0;
+                allowed.forEach(file => {
+                    const reader = new FileReader();
+                    reader.onload = (e) => {
+                        imageFiles.push({
+                            file: file,
+                            dataURL: e.target.result,
+                            pageNum: null,
+                            text: '',
+                            processed: false
+                        });
+                        loaded++;
+                        if (loaded === allowed.length) {
+                            // Auto-sort by filename (simple heuristic)
+                            imageFiles.sort((a, b) => a.file.name.localeCompare(b.file.name, undefined, { numeric: true }));
+                            // Assign page numbers
+                            imageFiles.forEach((item, i) => item.pageNum = i + 1);
+                            renderGallery();
+                            updateStatus(`Loaded ${imageFiles.length} images`);
+                            log(`Ready with ${imageFiles.length} images.`, 'success');
+                            // Reset PDF state
+                            pdfBlob = null;
+                            downloadBtn.disabled = true;
+                            pdfPreview.classList.remove('show');
+                        }
+                    };
+                    reader.onerror = () => {
+                        log(`Failed to read ${file.name}`, 'error');
+                    };
+                    reader.readAsDataURL(file);
+                });
+            }
+
+            // ---------- Drop / upload ----------
+            dropZone.addEventListener('click', () => fileInput.click());
+            dropZone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                dropZone.classList.add('dragover');
+            });
+            dropZone.addEventListener('dragleave', () => {
+                dropZone.classList.remove('dragover');
+            });
+            dropZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                dropZone.classList.remove('dragover');
+                if (e.dataTransfer.files.length) {
+                    handleFiles(e.dataTransfer.files);
+                }
+            });
+            fileInput.addEventListener('change', () => {
+                if (fileInput.files.length) {
+                    handleFiles(fileInput.files);
+                    fileInput.value = ''; // allow re-upload same files
+                }
+            });
+
+            // ---------- Clear ----------
+            clearBtn.addEventListener('click', () => {
+                if (isProcessing) return;
+                imageFiles = [];
+                pdfBlob = null;
+                gallery.innerHTML = '';
+                updateStatus('Ready');
+                progressBar.style.width = '0%';
+                updateCount();
+                downloadBtn.disabled = true;
+                pdfPreview.classList.remove('show');
+                logArea.innerHTML = '';
+                log('Cleared all images.', 'info');
+            });
+
+            // ---------- OCR + PDF generation ----------
+            async function processImages() {
+                if (isProcessing) return;
+                if (imageFiles.length === 0) {
+                    log('No images to process.', 'error');
+                    return;
+                }
+
+                isProcessing = true;
+                processBtn.disabled = true;
+                downloadBtn.disabled = true;
+                pdfPreview.classList.remove('show');
+                pdfBlob = null;
+                log('🚀 Starting OCR...', 'info');
+
+                // Reset processed state
+                imageFiles.forEach(item => { item.processed = false; item.text = ''; });
+
+                const total = imageFiles.length;
+                let completed = 0;
+
+                // Process in batches to avoid memory issues (3 at a time)
+                const batchSize = 3;
+                for (let i = 0; i < total; i += batchSize) {
+                    const batch = imageFiles.slice(i, i + batchSize);
+                    const promises = batch.map(async (item, idx) => {
+                        try {
+                            log(`OCR page ${item.pageNum} (${item.file.name})...`, 'info');
+                            const result = await Tesseract.recognize(item.dataURL, 'eng', {
+                                logger: (m) => {
+                                    if (m.status === 'recognizing text') {
+                                        // optional progress
+                                    }
+                                }
+                            });
+                            item.text = result.data.text;
+                            item.processed = true;
+                            log(`✅ Page ${item.pageNum} done (${item.text.length} chars)`, 'success');
+                        } catch (err) {
+                            log(`❌ OCR failed for page ${item.pageNum}: ${err.message}`, 'error');
+                            item.text = '';
+                            item.processed = true; // mark as done to avoid hang
+                        }
+                        completed++;
+                        const pct = Math.round((completed / total) * 100);
+                        updateStatus(`OCR ${completed}/${total}`, pct);
+                        renderGallery();
+                    });
+                    await Promise.all(promises);
+                }
+
+                // Build PDF
+                log('📦 Building searchable PDF...', 'info');
+                updateStatus('Generating PDF...', 100);
+                try {
+                    const { jsPDF } = window.jspdf;
+                    const pdf = new jsPDF('p', 'mm', 'a4');
+                    const pageWidth = 210;
+                    const pageHeight = 297;
+                    const margin = 10;
+                    const maxWidth = pageWidth - 2 * margin;
+                    const maxHeight = pageHeight - 2 * margin;
+
+                    let totalChars = 0;
+
+                    for (let i = 0; i < imageFiles.length; i++) {
+                        const item = imageFiles[i];
+                        if (i > 0) pdf.addPage();
+
+                        // Load image to get dimensions
+                        const img = new Image();
+                        img.src = item.dataURL;
+                        await new Promise((resolve, reject) => {
+                            img.onload = resolve;
+                            img.onerror = reject;
+                        });
+
+                        const imgAspect = img.width / img.height;
+                        let imgWidth = maxWidth;
+                        let imgHeight = imgWidth / imgAspect;
+                        if (imgHeight > maxHeight) {
+                            imgHeight = maxHeight;
+                            imgWidth = imgHeight * imgAspect;
+                        }
+                        const x = (pageWidth - imgWidth) / 2;
+                        const y = (pageHeight - imgHeight) / 2;
+
+                        pdf.addImage(item.dataURL, 'JPEG', x, y, imgWidth, imgHeight);
+
+                        // Add invisible text layer for searchability
+                        if (item.text && item.text.trim().length > 0) {
+                            const text = item.text.trim();
+                            totalChars += text.length;
+                            // Use a very small font, white color, positioned off the visible area
+                            // but we place it at the same coordinates so it's "over" the image
+                            pdf.setTextColor(255, 255, 255);
+                            pdf.setFontSize(1);
+                            // Split into lines to avoid overflow (jsPDF will wrap)
+                            const lines = pdf.splitTextToSize(text, maxWidth);
+                            // We'll place it at the same position but with opacity=0 via color
+                            // Actually set to white so it's invisible but selectable
+                            pdf.text(lines, margin, margin + 2, {
+                                align: 'left',
+                                charSpace: 0,
+                                lineHeightFactor: 1.0,
+                            });
+                        }
+                    }
+
+                    pdfBlob = pdf.output('blob');
+                    log(`✅ PDF generated! ${imageFiles.length} pages, ${totalChars} characters.`, 'success');
+                    pdfStats.textContent = `${imageFiles.length} pages, ${totalChars} chars`;
+                    pdfPreview.classList.add('show');
+                    downloadBtn.disabled = false;
+                    updateStatus('Done! PDF ready.', 100);
+                } catch (err) {
+                    log(`❌ PDF generation failed: ${err.message}`, 'error');
+                    updateStatus('Error generating PDF', 0);
+                }
+
+                isProcessing = false;
+                processBtn.disabled = false;
+                renderGallery();
+            }
+
+            processBtn.addEventListener('click', processImages);
+
+            // ---------- Download ----------
+            downloadBtn.addEventListener('click', () => {
+                if (pdfBlob) {
+                    const link = document.createElement('a');
+                    link.href = URL.createObjectURL(pdfBlob);
+                    link.download = 'searchable-textbook.pdf';
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    log('📥 PDF downloaded.', 'success');
+                }
+            });
+
+            // ---------- Init ----------
+            updateStatus('Ready');
+            updateCount();
+            log('💡 Drop your textbook screenshots here.', 'info');
+            log('📌 Images will be sorted by filename (numeric order).', 'info');
+
+            // Handle paste from clipboard (bonus)
+            document.addEventListener('paste', (e) => {
+                const items = e.clipboardData?.items;
+                if (!items) return;
+                const imageItems = Array.from(items).filter(item => item.type.startsWith('image/'));
+                if (imageItems.length) {
+                    const files = imageItems.map(item => item.getAsFile());
+                    handleFiles(files);
+                    log(`📋 Pasted ${files.length} image(s) from clipboard.`, 'info');
+                }
+            });
+
+        })();
+    </script>
+</body>
+</html>
